@@ -52,7 +52,9 @@ fn validate_wasm_input(parsed : JsValue) -> String? {
         let members = get_members(item)
         for j = 0; j < js_array_length(members); j = j + 1 {
           let mem = js_array_get(members, j)
-          if get_special(mem) != "" || js_array_length(get_ext_attrs(mem)) != 0 {
+          if (get_special(mem) != "" &&
+              !(get_type(mem) == "operation" && get_special(mem) == "static")) ||
+            js_array_length(get_ext_attrs(mem)) != 0 {
             return Some(
               "WasmGC special members and extended attributes are not implemented",
             )
@@ -710,7 +712,7 @@ fn generate_wasm(
               }
             }
             Operation(op) => {
-              guard op.special is None && op.name != "" else {
+              guard (op.special is None || op.special == Some("static")) && op.name != "" else {
                 abort("Unsupported WasmGC operation")
               }
               for (fn_name, variant_arguments) in wasm_operation_variants(op) {
@@ -718,9 +720,12 @@ fn generate_wasm(
                   abort("WasmGC overloads are not implemented")
                 }
                 emitted.push(fn_name)
-                let parameters : Array[(String, IdlType)] = [
-                  ("self", Named(name)),
-                ]
+                let is_static = op.special == Some("static")
+                let parameters : Array[(String, IdlType)] = if is_static {
+                  []
+                } else {
+                  [("self", Named(name))]
+                }
                 let arguments = StringBuilder()
                 let values = StringBuilder()
                 let input_converters : Map[String, (String, String)] = Map([])
@@ -783,23 +788,26 @@ fn generate_wasm(
                   result_enums=enums,
                   throws=op.throws,
                 )
-                let js_params = if variant_arguments.is_empty() {
+                let js_params = if is_static {
+                  arguments.to_string()
+                } else if variant_arguments.is_empty() {
                   "self"
                 } else {
                   "self, " + arguments.to_string()
                 }
+                let receiver = if is_static { "globalThis." + name } else { "self" }
                 if op.return_type is Promise(_) {
                   js.write_string(
-                    "    \{name}_\{fn_name}: (\{js_params}) => { try { return self.\{op.name}(\{values}); } catch (error) { return Promise.reject(error); } },\n",
+                    "    \{name}_\{fn_name}: (\{js_params}) => { try { return \{receiver}.\{op.name}(\{values}); } catch (error) { return Promise.reject(error); } },\n",
                   )
                 } else if !op.throws.is_empty() {
                   js.write_string(
-                    "    \{name}_\{fn_name}: (\{js_params}) => { try { return { ok: true, value: self.\{op.name}(\{values}) }; } catch(error) { return { ok: false, error }; } },\n" +
+                    "    \{name}_\{fn_name}: (\{js_params}) => { try { return { ok: true, value: \{receiver}.\{op.name}(\{values}) }; } catch(error) { return { ok: false, error }; } },\n" +
                     "    \{name}_\{fn_name}_value: result => result.value,\n",
                   )
                 } else {
                   js.write_string(
-                    "    \{name}_\{fn_name}: (\{js_params}) => self.\{op.name}(\{values}),\n",
+                    "    \{name}_\{fn_name}: (\{js_params}) => \{receiver}.\{op.name}(\{values}),\n",
                   )
                 }
               }
@@ -812,6 +820,7 @@ fn generate_wasm(
               let params : Array[(String, IdlType)] = []
               let arguments : Array[String] = []
               let values : Array[String] = []
+              let input_converters : Map[String, (String, String)] = Map([])
               for i, arg in ctor.arguments {
                 guard !arg.optional && !arg.variadic else {
                   abort(
@@ -819,6 +828,12 @@ fn generate_wasm(
                   )
                 }
                 params.push(("arg\{i}", arg.idl_type))
+                if arg.idl_type is Sequence(_) || arg.idl_type is Union(_) {
+                  let plan = wasm_compound_argument_plan(arg.idl_type, names, dictionaries)
+                  let converter = "websys_arg_" + name + "_new_" + i.to_string()
+                  let typ = emit_wasm_input_plan(plan, converter, mbt, js)
+                  input_converters["arg\{i}"] = (typ, converter)
+                }
                 arguments.push("arg\{i}")
                 values.push(wasm_js_arg(arg.idl_type, "arg\{i}"))
               }
@@ -830,6 +845,7 @@ fn generate_wasm(
                 Named(name),
                 names,
                 dictionaries~,
+                input_converters~,
               )
               js.write_string(
                 "    \{name}_new: (\{arguments.join(", ")}) => new globalThis.\{name}(\{values.join(", ")}),\n",

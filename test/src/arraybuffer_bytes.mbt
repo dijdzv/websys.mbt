@@ -23,4 +23,20 @@ fn test_arraybuffer_bytes() -> Unit {
   )
   detach_buffer(buffer)
   assert_eq(buffer.to_bytes(), None, label="detached buffer")
+  let bounded = make_bounded_view()
+  match bounded.to_bytes_bounded(max_bytes=2) {
+    Ok(bytes) => assert_eq(bytes, b"\x02\x03")
+    _ => assert_true(false, label="bounded view rejected")
+  }
+  assert_true(bounded.to_bytes_bounded(max_bytes=1) is Err(TooLarge))
+  assert_true(bounded.to_bytes_bounded(max_bytes=-1) is Err(InvalidValue))
+  assert_true(make_resizable_view().to_bytes_bounded(max_bytes=2) is Err(InvalidValue))
 }
+
+///|
+extern "js" fn make_bounded_view() -> @websys.JsValue =
+  #| () => { const view = new Uint8Array([1, 2, 3, 4]).subarray(1, 3); Object.defineProperty(view, 'length', { get() { throw Error('mutable length getter'); } }); return view; }
+
+///|
+extern "js" fn make_resizable_view() -> @websys.JsValue =
+  #| () => new Uint8Array(new ArrayBuffer(1, { maxByteLength: 2 }))

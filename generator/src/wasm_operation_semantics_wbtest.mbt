@@ -37,3 +37,18 @@ test "operation input support does not require a dictionary declaration" {
   assert_true(code.contains("pub type JsValue"))
   assert_true(code.contains("Array[(String, String)]"))
 }
+
+///|
+test "static operations use the interface while instance operations keep their receiver" {
+  let parsed = parse_webidl_raw(
+    "interface URL { static DOMString createObjectURL(Blob obj); static undefined revokeObjectURL(DOMString url); undefined instance(); }; interface Blob {};",
+  )
+  assert_eq(validate_wasm_input(parsed), None)
+  let (code, runtime) = generate_wasm(convert_to_definitions(parsed))
+  assert_true(code.contains("URL::create_object_url(arg0 : Blob)"))
+  assert_true(code.contains("URL::revoke_object_url(arg0 : String)"))
+  assert_true(code.contains("URL::instance(self : URL)"))
+  assert_true(runtime.contains("globalThis.URL.createObjectURL(arg0)"))
+  assert_true(runtime.contains("globalThis.URL.revokeObjectURL(arg0)"))
+  assert_true(runtime.contains("self.instance()"))
+}

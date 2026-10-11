@@ -521,3 +521,19 @@ deliberately narrowed; GPU rendering/submission remain separate coverage.
 Full Webref generation needs partial mixins, nullable callback arguments, optional arguments,
 overloads, remaining dictionary conversions, sequences, enum/union conversions, remaining Promise conversions and
 typed exception handling. Linear-memory Wasm is outside this backend's scope.
+
+Named static operations use the interface object as their receiver. Instance
+operations retain their existing receiver. Other special members and extended
+attributes remain rejected. Required constructor sequence/union inputs reuse
+the operation input plan; optional/variadic constructor arguments remain
+unsupported. The getter fixture verifies a real Blob constructed from nested
+BufferSource/Blob/string parts and the static object-URL create/revoke methods.
+
+`JsValue::to_bytes_bounded(max_bytes~)` copies a fixed Uint8Array view into owned
+bytes after checking its intrinsic byte length. `TooLarge` reports an exceeded
+nonnegative limit; negative limits, non-Uint8Array values, detached views, and
+shared/resizable backing buffers return `InvalidValue`. Zero accepts only an
+empty view. The limit bounds the additional snapshot, not allocation of the
+original JavaScript value. Shared/resizable buffers are deliberately excluded
+from this new API; the legacy `to_bytes()` signature and acceptance policy are
+unchanged. JS and WasmGC use the same boundary conversion.

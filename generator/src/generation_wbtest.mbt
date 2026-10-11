@@ -55,7 +55,7 @@ test "WasmGC nullable references and strings expose Option" {
 test "WasmGC rejects definitions lost by the shared AST conversion" {
   for
     source in [
-      "interface X { static undefined f(); };", "partial interface mixin X { undefined f(); };",
+      "interface X { getter DOMString (unsigned long index); };", "partial interface mixin X { undefined f(); };",
       "interface X { stringifier; };", "[Exposed=Window] interface X {};", "callback X = undefined ([Clamp] long value);",
     ] {
     let parsed = parse_webidl_raw(source)

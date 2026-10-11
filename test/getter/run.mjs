@@ -15,6 +15,20 @@ try {
     const { instance } = await WebAssembly.instantiate(new Uint8Array(bytes), factory(),
       { builtins: ['js-string'], importedStringConstants: '_' });
     const api = instance.exports;
+    const blob = api.build_blob();
+    const expected = [0, 1, 255, ...new TextEncoder().encode('日本語')];
+    if (api.read_size(blob) !== 'ok:' + expected.length || String(new Uint8Array(await blob.arrayBuffer())) !== String(expected)) throw new Error('compound Blob constructor lost bytes/order');
+    const url = api.create_url(blob);
+    if (String(new Uint8Array(await (await fetch(url)).arrayBuffer())) !== String(expected)) throw new Error('static object URL lost Blob content');
+    api.revoke_url(url);
+    try { await fetch(url); throw new Error('revoked URL still fetched'); } catch (error) { if (error.message === 'revoked URL still fetched') throw error; }
+    const view = new Uint8Array([1, 2, 3, 4]).subarray(1, 3);
+    Object.defineProperty(view, 'length', { get() { throw new Error('mutable getter read'); } });
+    if (api.bounded(view, 2) !== 'ok:2,3' || api.bounded(view, 1) !== 'large' || api.bounded(view, 0) !== 'large' || api.bounded(view, -1) !== 'invalid' || api.bounded(new Uint8Array(), 0) !== 'ok:' || api.bounded({}, 10) !== 'invalid') throw new Error('bounded view contract failed');
+    const detached = new Uint8Array([1]); structuredClone(detached.buffer, { transfer: [detached.buffer] });
+    if (api.bounded(detached, 10) !== 'invalid') throw new Error('detached view accepted');
+    if (typeof SharedArrayBuffer !== 'undefined' && api.bounded(new Uint8Array(new SharedArrayBuffer(1)), 10) !== 'invalid') throw new Error('shared view accepted');
+    if (api.bounded(new Uint8Array(new ArrayBuffer(1, { maxByteLength: 2 })), 10) !== 'invalid') throw new Error('resizable view accepted');
     const integerCases = [
       [0, 'ok:0', 'ok:0'], [-0, 'ok:0', 'ok:0'],
       [Number.MAX_SAFE_INTEGER, 'ok:9007199254740991', 'ok:9007199254740991'],

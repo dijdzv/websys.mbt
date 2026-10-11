@@ -7,7 +7,15 @@ interface Storage {
   DOMString? getItem(DOMString key);
 };
 interface Blob {
+  constructor(sequence<BlobPart> blobParts, BlobPropertyBag options);
   readonly attribute unsigned long long size;
+};
+typedef (BufferSource or Blob or USVString) BlobPart;
+typedef (ArrayBufferView or ArrayBuffer) BufferSource;
+dictionary BlobPropertyBag { DOMString type = ""; };
+interface URL {
+  static DOMString createObjectURL(Blob blob);
+  static undefined revokeObjectURL(DOMString url);
 };
 interface IntegerExample {
   readonly attribute long long value;

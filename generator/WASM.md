@@ -80,6 +80,26 @@ and [WasmGC linker options](https://docs.moonbitlang.com/en/latest/toolchain/moo
 
 ## Current scope
 
+### Strict readonly 64-bit integer getters
+
+Readonly `long long` and `unsigned long long` attributes can opt into a strict
+output conversion by declaring `TypeError` in `--getter-errors` metadata, for
+example `{"Blob":{"size":["TypeError"]}}`. They return typed `Result[Int64, ...]`
+or `Result[UInt64, ...]` values. The property is read once and must contain a
+JavaScript number within the safe-integer range; unsigned values must also be
+nonnegative. Negative zero becomes zero. The captured number is converted to
+BigInt for the Wasm i64 import without coercion, truncation or wrapping.
+
+Fractions, nonfinite numbers, unsafe integers and non-number values become the
+declared `TypeError` result. This includes errors introduced by the binding's
+conversion, rather than asserting that the browser getter itself throws.
+Values outside JavaScript's safe-integer range are rejected even if they fit
+in 64 bits. This is not full-range WebIDL integer conversion. Getters without
+the opt-in, setters, operations and Promise results remain unsupported for
+these types. JavaScript backend generation is unchanged. `mise run test-getters`
+checks both bounds, one property read, typed failures and real `Blob.size`
+through the generated WasmGC boundary in headless Chromium.
+
 ### WebGPU discovery
 
 The browser fixtures require a SwiftShader adapter and create/destroy a device

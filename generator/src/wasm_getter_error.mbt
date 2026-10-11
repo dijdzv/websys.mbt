@@ -20,6 +20,18 @@ fn emit_wasm_getter_error_support(
 }
 
 ///|
+fn wasm_strict_integer_getter_type(attr : AttributeDef) -> String? {
+  guard attr.is_readonly && attr.getter_throws.contains("TypeError") else {
+    return None
+  }
+  match attr.idl_type {
+    Primitive("long long") => Some("Int64")
+    Primitive("unsigned long long") => Some("UInt64")
+    _ => None
+  }
+}
+
+///|
 fn emit_wasm_throwing_getter(
   mbt : StringBuilder,
   js : StringBuilder,
@@ -34,7 +46,11 @@ fn emit_wasm_throwing_getter(
       abort("WasmGC dictionary getter results are not implemented")
     _ => ()
   }
-  let value_type = require_wasm_type(attr.idl_type, names)
+  let strict_integer = wasm_strict_integer_getter_type(attr)
+  let value_type = match strict_integer {
+    Some(value) => value
+    None => require_wasm_type(attr.idl_type, names)
+  }
   let raw_type = if attr.idl_type is Nullable(_) {
     "WebsysNullable"
   } else {
@@ -71,8 +87,21 @@ fn emit_wasm_throwing_getter(
   } else {
     mbt.write_string("  Ok(value)\n}\n")
   }
-  // The property is read exactly once; decoding reads the captured result.
-  js.write_string(
-    "    \{key}: self => { try { return { ok: true, value: self.\{attr.name} }; } catch(error) { return { ok: false, error }; } },\n    \{key}_value: result => result.value,\n",
-  )
+  match strict_integer {
+    Some(integer_type) => {
+      let unsigned_check = if integer_type == "UInt64" {
+        " || value < 0"
+      } else {
+        ""
+      }
+      js.write_string(
+        "    \{key}: self => { try { const value = self.\{attr.name}; if (typeof value !== 'number' || !Number.isSafeInteger(value)\{unsigned_check}) throw new TypeError('Expected an exactly representable \{integer_type} number'); return { ok: true, value: BigInt(value) }; } catch(error) { return { ok: false, error }; } },\n",
+      )
+    }
+    None =>
+      js.write_string(
+        "    \{key}: self => { try { return { ok: true, value: self.\{attr.name} }; } catch(error) { return { ok: false, error }; } },\n",
+      )
+  }
+  js.write_string("    \{key}_value: result => result.value,\n")
 }

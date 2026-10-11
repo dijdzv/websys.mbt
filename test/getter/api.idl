@@ -6,3 +6,9 @@ interface Storage {
   undefined setItem(DOMString key, DOMString value);
   DOMString? getItem(DOMString key);
 };
+interface Blob {
+  readonly attribute unsigned long long size;
+};
+interface IntegerExample {
+  readonly attribute long long value;
+};

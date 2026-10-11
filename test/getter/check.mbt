@@ -1,4 +1,22 @@
 ///|
+pub fn read_size(value : @web.Blob) -> String {
+  match value.size() {
+    Ok(value) => "ok:" + value.to_string()
+    Err(TypeError(_)) => "invalid"
+    Err(OtherError(error)) => "other:" + error.name()
+  }
+}
+
+///|
+pub fn read_integer(value : @web.IntegerExample) -> String {
+  match value.value() {
+    Ok(value) => "ok:" + value.to_string()
+    Err(TypeError(_)) => "invalid"
+    Err(OtherError(error)) => "other:" + error.name()
+  }
+}
+
+///|
 pub fn read_value(value : @web.Example) -> String {
   match value.value() {
     Ok(value) => "ok:" + value

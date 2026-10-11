@@ -16,6 +16,30 @@ extern "js" fn execute_getter_expression(code : String, mode : Int) -> String =
   #| }
 
 ///|
+test "WasmGC safe integer output requires readonly getter TypeError opt-in" {
+  let defs = convert_to_definitions(
+    parse_webidl_raw(
+      "interface Example { readonly attribute unsigned long long size; readonly attribute long long signedValue; attribute long long mutableValue; readonly attribute long long untypedValue; };",
+    ),
+  )
+  let metadata = create_throws_map()
+  set_attribute_getter_throws(metadata, "Example", "size", ["TypeError"])
+  set_attribute_getter_throws(metadata, "Example", "signedValue", ["TypeError"])
+  set_attribute_getter_throws(metadata, "Example", "mutableValue", ["TypeError"])
+  set_attribute_getter_throws(metadata, "Example", "untypedValue", ["SecurityError"])
+  inject_throws(defs, [("fixture", metadata)])
+  guard defs[0] is Interface(iface) else { abort("missing interface") }
+  guard iface.members[0] is Attribute(unsigned) else { abort("missing unsigned") }
+  guard iface.members[1] is Attribute(signed) else { abort("missing signed") }
+  guard iface.members[2] is Attribute(mutable) else { abort("missing mutable") }
+  guard iface.members[3] is Attribute(untyped) else { abort("missing untyped") }
+  assert_eq(wasm_strict_integer_getter_type(unsigned), Some("UInt64"))
+  assert_eq(wasm_strict_integer_getter_type(signed), Some("Int64"))
+  assert_eq(wasm_strict_integer_getter_type(mutable), None)
+  assert_eq(wasm_strict_integer_getter_type(untyped), None)
+}
+
+///|
 test "generated JS getter expressions preserve success nullable values and failures" {
   let defs = convert_to_definitions(
     parse_webidl_raw(

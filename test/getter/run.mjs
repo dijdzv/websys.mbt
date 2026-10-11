@@ -15,6 +15,28 @@ try {
     const { instance } = await WebAssembly.instantiate(new Uint8Array(bytes), factory(),
       { builtins: ['js-string'], importedStringConstants: '_' });
     const api = instance.exports;
+    const integerCases = [
+      [0, 'ok:0', 'ok:0'], [-0, 'ok:0', 'ok:0'],
+      [Number.MAX_SAFE_INTEGER, 'ok:9007199254740991', 'ok:9007199254740991'],
+      [Number.MIN_SAFE_INTEGER, 'invalid', 'ok:-9007199254740991'],
+      [-1, 'invalid', 'ok:-1'], [1.5, 'invalid', 'invalid'],
+      [Number.MAX_SAFE_INTEGER + 1, 'invalid', 'invalid'],
+      [Number.MIN_SAFE_INTEGER - 1, 'invalid', 'invalid'],
+      [NaN, 'invalid', 'invalid'], [Infinity, 'invalid', 'invalid'],
+      [-Infinity, 'invalid', 'invalid'], ['12', 'invalid', 'invalid'],
+      [12n, 'invalid', 'invalid'], [null, 'invalid', 'invalid'],
+      [undefined, 'invalid', 'invalid'], [true, 'invalid', 'invalid'],
+      [{ valueOf() { throw new Error('must not coerce'); } }, 'invalid', 'invalid'],
+    ];
+    for (const [value, unsigned, signed] of integerCases) {
+      let count = 0;
+      if (api.read_size({ get size() { count++; return value; } }) !== unsigned ||
+          api.read_integer({ get value() { count++; return value; } }) !== signed || count !== 2)
+        throw new Error('integer conversion or single-read contract failed: ' + String(value));
+    }
+    if (api.read_size(new Blob([new Uint8Array([1, 2, 3])])) !== 'ok:3') throw new Error('real Blob size lost');
+    if (api.read_size({ get size() { throw new TypeError('invalid size'); } }) !== 'invalid') throw new Error('integer declared error lost');
+    if (api.read_integer({ get value() { throw new DOMException('denied', 'SecurityError'); } }) !== 'other:SecurityError') throw new Error('integer fallback lost');
     let reads = 0;
     const success = api.read_value({ get value() { reads++; return '日本語'; } });
     const denied = api.read_value({ get value() { reads++; throw new DOMException('denied', 'SecurityError'); } });
@@ -48,7 +70,7 @@ try {
     optional: 'ok:nullable 日本語', deniedOptional: 'denied', primitive: 'other:', recovered: 'ok:recovered', reads: 5,
   });
   assert.deepEqual(errors, []);
-  console.log('GETTER_METHOD_ERRORS_WASM_OK success denied fallback nullable single_call quota retry');
+  console.log('GETTER_METHOD_ERRORS_WASM_OK success denied fallback nullable single_call quota retry strict_i64_u64 blob_size');
 } finally {
   await browser.close();
 }

@@ -7,7 +7,7 @@ supported_targets = "wasm-gc"
 options(
   link: {
     "wasm-gc": {
-      "exports": [ "read_value", "read_optional", "save", "load" ],
+      "exports": [ "read_value", "read_optional", "save", "load", "read_size", "read_integer" ],
       "use-js-builtin-string": true,
     },
   },

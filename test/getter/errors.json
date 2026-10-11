@@ -1,1 +1,1 @@
-{"Example":{"value":["SecurityError"],"nullableValue":["SecurityError"]}}
+{"Example":{"value":["SecurityError"],"nullableValue":["SecurityError"]},"Blob":{"size":["TypeError"]},"IntegerExample":{"value":["TypeError"]}}
